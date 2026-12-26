@@ -13,9 +13,8 @@ It is one static page with no build step, account or API key. Host the folder an
 
 | Part | Service |
 | --- | --- |
-| Transit arrival times at stops | [Transitous](https://transitous.org) ([sources](https://transitous.org/sources/)) |
+| Transit arrival times at stops, address search | [Transitous](https://transitous.org) ([sources](https://transitous.org/sources/)) |
 | Walking and cycling areas | [Valhalla](https://valhalla.openstreetmap.de), run by FOSSGIS |
-| Search | [Photon](https://photon.komoot.io) |
 | Map | [OpenStreetMap](https://www.openstreetmap.org/copyright) |
 
 From each stop reached, the app walks on in a circle for the time left, at 4.8 km/h with a 30% detour allowance. This ignores rivers and railway lines, so the edges are estimates.
