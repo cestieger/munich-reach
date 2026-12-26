@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Munich Reach</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="See how far you get in Munich on foot, by bike or by public transport in a given time.">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Munich Reach">
+<!-- The routing and map servers identify this app by its referrer. -->
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{color-scheme:light;--ink:#14212b;--soft:#5a6872;--line:#d8dee2;--walk:#c2410c;--bike:#0b7a4b;--transit:#1d4ed8}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden}
+body{font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink)}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:3px solid #1d4ed8;outline-offset:2px}
+[hidden]{display:none!important}
+#map{position:fixed;inset:0;background:#e9ecec}
+.leaflet-tile-pane{filter:grayscale(.85) contrast(.92) brightness(1.06)}
+.card{background:#fff;border-radius:14px;box-shadow:0 2px 14px rgb(20 33 43/.2)}
+
+#top{position:fixed;z-index:1000;top:calc(10px + env(safe-area-inset-top));left:10px;right:10px}
+#bar{display:flex;align-items:center}
+#q{flex:1;min-width:0;height:48px;border:0;background:none;padding:0 14px;border-radius:14px}
+#bar button{width:48px;height:48px;border:0;background:none;border-radius:14px;display:grid;place-items:center}
+#hits{list-style:none;margin:6px 0 0;padding:6px 0;max-height:45vh;overflow:auto}
+#hits button{display:block;width:100%;min-height:48px;text-align:left;border:0;background:none;padding:6px 14px}
+#hits button:hover{background:#eef2f4}
+#hits small{display:block;color:var(--soft)}
+#hits p{margin:0;padding:10px 14px;color:var(--soft)}
+
+#sheet{position:fixed;z-index:1000;left:0;right:0;bottom:0;border-radius:18px 18px 0 0;padding:0 14px calc(10px + env(safe-area-inset-bottom))}
+#fold{display:block;width:100%;height:24px;border:0;background:none;padding:0}
+#fold::before{content:"";display:block;width:42px;height:5px;border-radius:3px;background:#bcc6cc;margin:auto}
+#modes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#modes button{height:44px;border:2px solid var(--line);border-radius:11px;background:#fff;font-weight:600}
+#modes button[aria-pressed=true]{background:var(--c);border-color:var(--c);color:#fff}
+#time{display:flex;align-items:center;gap:14px;margin-top:8px}
+#time output{font-size:24px;font-weight:700;min-width:88px;font-variant-numeric:tabular-nums}
+#time input{flex:1;min-width:0;height:44px;margin:0;accent-color:var(--ink)}
+.row{display:flex;align-items:center;gap:8px;margin-top:6px}
+.row label{color:var(--soft);font-size:15px;white-space:nowrap}
+.row input{height:44px;min-width:0;flex:1;border:1px solid var(--line);border-radius:10px;padding:0 8px;background:#fff}
+.place{display:flex;align-items:center;gap:8px;min-height:44px}
+.place span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dot{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:var(--ink);color:#fff;font-size:13px;font-weight:700;font-style:normal}
+.dot.b{background:#fff;color:var(--ink);border:2.5px solid var(--ink)}
+.txt{border:0;background:none;min-height:44px;padding:0 6px;font-weight:600;color:#1d4ed8}
+#places{margin-top:4px;border-top:1px solid var(--line);padding-top:2px}
+#say{margin:2px 0 0;font-size:15px;min-height:42px}
+#say.bad{color:#b42318}
+#say i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px}
+#say b{font-weight:600}
+#say span{margin-right:12px;white-space:nowrap}
+details{font-size:14px;color:var(--soft)}
+summary{min-height:32px;display:flex;align-items:center;cursor:pointer}
+details p{margin:0 0 8px}
+details a{color:#1d4ed8}
+#sheet.small .more{display:none}
+.busy #time output::after{content:"";display:inline-block;width:12px;height:12px;margin-left:8px;border:3px solid var(--line);border-top-color:var(--ink);border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){.busy #time output::after{animation-duration:4s}}
+.pin{display:grid;place-items:center;border-radius:50%;background:var(--ink);color:#fff;font-weight:700;border:3px solid #fff;box-shadow:0 1px 6px rgb(0 0 0/.45)}
+.pin.b{background:#fff;color:var(--ink);border-color:var(--ink)}
+.leaflet-control-attribution{font-size:11px}
+@media(max-width:799px){#map .leaflet-top{top:calc(62px + env(safe-area-inset-top))}}
+@media(max-height:640px){details{display:none}}
+@media(min-width:800px){
+  #top{left:16px;right:auto;top:16px;width:360px}
+  #sheet{left:16px;right:auto;bottom:16px;width:360px;border-radius:16px;padding-bottom:12px}
+}
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div id="top">
+  <div id="bar" class="card">
+    <input id="q" type="search" placeholder="Search an address or place" aria-label="Search an address or place" autocomplete="off" enterkeyhint="search">
+    <button id="here" aria-label="Use my location"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
+  </div>
+  <ul id="hits" class="card" hidden></ul>
+</div>
+
+<section id="sheet" class="card" aria-label="Travel settings">
+  <button id="fold" aria-label="Show fewer settings" aria-expanded="true"></button>
+  <div id="modes" role="group" aria-label="How you travel">
+    <button data-m="walk" style="--c:var(--walk)">Walk</button>
+    <button data-m="bike" style="--c:var(--bike)">Bike</button>
+    <button data-m="transit" style="--c:var(--transit)">Transit</button>
+  </div>
+  <div id="time">
+    <output id="mins" for="max">30 min</output>
+    <input id="max" type="range" min="5" max="60" step="5" aria-label="Travel time in minutes">
+  </div>
+  <div class="more">
+    <div class="row" id="when">
+      <label for="day">Leave</label>
+      <input id="day" type="date" aria-label="Day of departure">
+      <input id="clock" type="time" aria-label="Time of departure, Munich time">
+    </div>
+    <div id="places">
+      <div class="place"><i class="dot">A</i><span id="nameA"></span></div>
+      <div class="place" id="rowB"><i class="dot b">B</i><span id="nameB"></span><button class="txt" id="dropB">Remove</button></div>
+      <button class="txt" id="addB">Add a second place</button>
+    </div>
+  </div>
+  <p id="say" role="status"></p>
+  <details class="more">
+    <summary>About and sources</summary>
+    <p>Times are estimates. Transit uses timetables including waiting time; the walk from each stop is drawn as a circle, so rivers and railway lines can make it look too generous.</p>
+    <p>Transit: <a href="https://transitous.org/sources/">Transitous and its sources</a>. Walking and cycling: <a href="https://valhalla.openstreetmap.de">Valhalla by FOSSGIS</a>. Search: <a href="https://photon.komoot.io">Photon</a>. Map: OpenStreetMap contributors. <a href="https://github.com/cestieger/munich-reach">Code and contact</a>.</p>
+  </details>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3-array@3.2.4/dist/d3-array.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3-contour@4.0.2/dist/d3-contour.min.js"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const MODES = {
+  walk:    {name: 'Walk',    color: '#c2410c'},
+  bike:    {name: 'Bike',    color: '#0b7a4b'},
+  transit: {name: 'Transit', color: '#1d4ed8'}
+};
+const WALK = 62;        // metres per minute as the crow flies: 4.8 km/h with 30% detour
+const M_LAT = 111320;   // metres per degree of latitude
+
+/* ---------- state, remembered on this device ---------- */
+const S = {
+  A: {lat: 48.13725, lng: 11.57550, name: 'Marienplatz'}, B: null,
+  modes: ['transit'], max: 30, day: '', clock: '08:30'
+};
+try {
+  const old = JSON.parse(localStorage.getItem('munich-reach') || '{}');
+  for (const k of Object.keys(S)) if (old[k] != null) S[k] = old[k];
+} catch {}
+const save = () => { try { localStorage.setItem('munich-reach', JSON.stringify(S)); } catch {} };
+
+/* ---------- Munich time, whatever time zone the phone is in ---------- */
+const berlin = d => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/Berlin', hourCycle: 'h23', year: 'numeric', month: '2-digit',
+    day: '2-digit', hour: '2-digit', minute: '2-digit'
+  }).formatToParts(d).map(x => [x.type, x.value]));
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute);
+};
+function munichToISO(day, clock) {
+  const want = Date.parse(`${day}T${clock}:00Z`);
+  let t = want;
+  for (let i = 0; i < 2; i++) t += want - berlin(new Date(t));
+  return new Date(t).toISOString().replace('.000', '');
+}
+function nextWeekday() {
+  const d = new Date(berlin(new Date()));
+  do d.setUTCDate(d.getUTCDate() + 1); while ([0, 6].includes(d.getUTCDay()));
+  return d.toISOString().slice(0, 10);
+}
+const munichToday = () => new Date(berlin(new Date())).toISOString().slice(0, 10);
+if (!S.day || S.day < munichToday()) S.day = nextWeekday();
+
+/* ---------- services ---------- */
+const cache = new Map();
+function once(key, make) {
+  if (!cache.has(key)) {
+    const p = make();
+    cache.set(key, p);
+    p.catch(() => cache.delete(key));
+    if (cache.size > 60) cache.delete(cache.keys().next().value);
+  }
+  return cache.get(key);
+}
+async function getJSON(url, who) {
+  let r;
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 45000);
+  try {
+    r = await fetch(url, {signal: stop.signal});
+    if (r.status === 429) throw new Error(`${who} is busy. Wait a moment and try again.`);
+    if (!r.ok) throw new Error(`${who} could not answer (error ${r.status}).`);
+    return await r.json();
+  } catch (e) {
+    if (r) throw e;
+    throw new Error(`${who} could not be reached. Check your connection and try again.`);
+  } finally { clearTimeout(timer); }
+}
+// The public Valhalla server asks for at most one call per second.
+let line = Promise.resolve();
+const politely = job => {
+  const p = line.then(job);
+  line = p.catch(() => {}).then(() => new Promise(r => setTimeout(r, 1100)));
+  return p;
+};
+const at = p => `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`;
+
+// -> Map(minutes -> array of polygons in [lng,lat])
+function street(p, costing, bands) {
+  return once(['s', costing, at(p), bands].join('|'), () => politely(async () => {
+    const q = {locations: [{lat: p.lat, lon: p.lng}], costing, polygons: true,
+      contours: bands.map(time => ({time}))};
+    const j = await getJSON('https://valhalla1.openstreetmap.de/isochrone?json=' +
+      encodeURIComponent(JSON.stringify(q)), 'The walking and cycling service');
+    const out = new Map(bands.map(b => [b, []]));
+    for (const f of j.features || []) {
+      const b = bands.find(x => Math.abs(x - f.properties.contour) < .01), g = f.geometry;
+      if (b == null) continue;
+      if (g.type === 'Polygon') out.get(b).push(g.coordinates);
+      if (g.type === 'MultiPolygon') out.get(b).push(...g.coordinates);
+    }
+    return out;
+  }));
+}
+
+// -> [[lat, lng, minutes], ...] for every stop reached
+function stops(p, max, iso) {
+  const ask = max <= 30 ? 30 : 60;   // two sizes only, so moving the slider rarely asks again
+  return once(['t', at(p), ask, iso].join('|'), async () => {
+    const j = await getJSON(`https://api.transitous.org/api/v1/one-to-all?one=${at(p)}` +
+      `&maxTravelTime=${ask}&time=${encodeURIComponent(iso)}`, 'The public transport service');
+    const best = new Map();
+    for (const {place, duration} of j.all || []) {
+      const k = place.lat.toFixed(4) + ',' + place.lon.toFixed(4), o = best.get(k);
+      if (!o || duration < o[2]) best.set(k, [place.lat, place.lon, duration]);
+    }
+    return [...best.values()];
+  });
+}
+
+/* ---------- geometry ---------- */
+function mask(polys, box, nx, ny, also) {
+  const c = document.createElement('canvas'); c.width = nx; c.height = ny;
+  const g = c.getContext('2d', {willReadFrequently: true});
+  const fill = ps => {
+    g.beginPath();
+    for (const poly of ps) for (const ring of poly) {
+      ring.forEach(([x, y], i) => {
+        const X = (x - box.w) / (box.e - box.w) * nx, Y = (box.n - y) / (box.n - box.s) * ny;
+        i ? g.lineTo(X, Y) : g.moveTo(X, Y);
+      });
+      g.closePath();
+    }
+    g.fill('evenodd');
+  };
+  fill(polys);
+  if (also) { g.globalCompositeOperation = 'source-in'; fill(also); }
+  const px = g.getImageData(0, 0, nx, ny).data, out = new Uint8Array(nx * ny);
+  for (let i = 0; i < out.length; i++) out[i] = px[i * 4 + 3];
+  return out;
+}
+const trace = (values, nx, ny, level, box) =>
+  d3.contours().size([nx, ny]).contour(values, level).coordinates.map(poly => poly.map(ring =>
+    ring.map(([x, y]) => [box.w + x / nx * (box.e - box.w), box.n - y / ny * (box.n - box.s)])));
+
+function bounds(polys) {
+  const b = {w: 180, e: -180, s: 90, n: -90};
+  for (const poly of polys) for (const [x, y] of poly[0]) {
+    if (x < b.w) b.w = x; if (x > b.e) b.e = x; if (y < b.s) b.s = y; if (y > b.n) b.n = y;
+  }
+  return b;
+}
+
+// Earliest arrival on a grid: ride to each stop, then walk on with the time left.
+function transitShapes(list, walk, bands) {
+  const max = Math.max(...bands), mLng = M_LAT * Math.cos(48.14 * Math.PI / 180);
+  const near = list.filter(s => s[2] <= max);
+  const b = bounds([...walk.values()].flat());
+  for (const [la, lo, t] of near) {
+    const r = (max - t) * WALK;
+    b.w = Math.min(b.w, lo - r / mLng); b.e = Math.max(b.e, lo + r / mLng);
+    b.s = Math.min(b.s, la - r / M_LAT); b.n = Math.max(b.n, la + r / M_LAT);
+  }
+  if (b.w > b.e) return new Map(bands.map(x => [x, []]));
+  const cell = Math.max(40, Math.max((b.e - b.w) * mLng, (b.n - b.s) * M_LAT) / 1000);
+  b.w -= 3 * cell / mLng; b.e += 3 * cell / mLng; b.s -= 3 * cell / M_LAT; b.n += 3 * cell / M_LAT;
+  const nx = Math.ceil((b.e - b.w) * mLng / cell), ny = Math.ceil((b.n - b.s) * M_LAT / cell);
+  b.e = b.w + nx * cell / mLng; b.s = b.n - ny * cell / M_LAT;
+
+  const T = new Float32Array(nx * ny).fill(max + 15);
+  for (const [la, lo, t] of near) {
+    const cx = (lo - b.w) * mLng / cell - .5, cy = (b.n - la) * M_LAT / cell - .5;
+    const r = Math.max(.75, (max - t) * WALK / cell);
+    for (let y = Math.max(0, Math.ceil(cy - r)), y1 = Math.min(ny - 1, cy + r); y <= y1; y++)
+      for (let x = Math.max(0, Math.ceil(cx - r)), x1 = Math.min(nx - 1, cx + r); x <= x1; x++) {
+        const v = t + Math.hypot(x - cx, y - cy) * cell / WALK, i = y * nx + x;
+        if (v < T[i]) T[i] = v;
+      }
+  }
+  for (const [t, polys] of walk) {
+    if (!polys.length) continue;
+    const m = mask(polys, b, nx, ny);
+    for (let i = 0; i < T.length; i++) if (m[i] > 127 && T[i] > t) T[i] = t;
+  }
+  const V = T.map(v => -v);
+  return new Map(bands.map(x => [x, trace(V, nx, ny, -x, b)]));
+}
+
+function overlap(P, Q) {
+  if (!P.length || !Q.length) return [];
+  const p = bounds(P), q = bounds(Q);
+  const b = {w: Math.max(p.w, q.w), e: Math.min(p.e, q.e), s: Math.max(p.s, q.s), n: Math.min(p.n, q.n)};
+  if (b.w >= b.e || b.s >= b.n) return [];
+  const px = (b.e - b.w) * .02, py = (b.n - b.s) * .02;
+  b.w -= px; b.e += px; b.s -= py; b.n += py;
+  const W = (b.e - b.w) * .667, H = b.n - b.s, k = 900 / Math.max(W, H);
+  const nx = Math.max(8, Math.round(W * k)), ny = Math.max(8, Math.round(H * k));
+  return trace(mask(P, b, nx, ny, Q), nx, ny, 128, b);
+}
+
+function km2(polys) {
+  let sum = 0;
+  for (const poly of polys) poly.forEach((ring, k) => {
+    let a = 0;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++)
+      a += (ring[j][0] - ring[i][0]) * (ring[j][1] + ring[i][1]);
+    const m = Math.abs(a / 2) * M_LAT * M_LAT * Math.cos(ring[0][1] * Math.PI / 180) / 1e6;
+    sum += k ? -m : m;
+  });
+  return sum;
+}
+const area = a => a < 10 ? a.toFixed(1) : Math.round(a).toLocaleString('en');
+
+/* ---------- map ---------- */
+const map = L.map('map', {zoomControl: false}).setView([S.A.lat, S.A.lng], 12);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, <a href="https://transitous.org/sources/">Transitous</a>'
+}).addTo(map);
+map.attributionControl.setPosition('topright').setPrefix(false);
+if (matchMedia('(min-width:800px)').matches) L.control.zoom({position: 'bottomright'}).addTo(map);
+const shapes = L.layerGroup().addTo(map), pins = {};
+
+function pin(k) {
+  pins[k]?.remove(); delete pins[k];
+  if (!S[k]) return;
+  pins[k] = L.marker(S[k], {draggable: true, keyboard: false, icon: L.divIcon({
+    className: 'pin ' + k.toLowerCase(), html: k, iconSize: [34, 34]})}).addTo(map)
+    .on('dragend', e => place(k, e.target.getLatLng()));
+}
+const draw = (polys, style) => polys.length && L.geoJSON(
+  {type: 'MultiPolygon', coordinates: polys}, {interactive: false, style}).addTo(shapes);
+
+/* ---------- the main job ---------- */
+let run = 0, arming = false, fitNext = true;
+function say(html, bad) { $('say').innerHTML = html; $('say').classList.toggle('bad', !!bad); }
+
+async function shapesFor(p, mode, bands, iso) {
+  if (mode === 'bike') return street(p, 'bicycle', bands);
+  const walk = street(p, 'pedestrian', bands);
+  if (mode === 'walk') return walk;
+  const [list, w] = await Promise.all([stops(p, S.max, iso), walk]);
+  return transitShapes(list, w, bands);
+}
+
+async function refresh() {
+  const me = ++run, {A, B, max} = S, modes = Object.keys(MODES).filter(m => S.modes.includes(m));
+  paint(); save();
+  const banded = modes.length === 1 && !B;
+  const bands = banded ? [max, Math.round(max * 2 / 3), Math.round(max / 3)] : [max];
+  const iso = munichToISO(S.day, S.clock);
+  document.body.classList.add('busy');
+  say('Working out how far you get…');
+  const done = await Promise.allSettled(modes.map(async m => {
+    const [a, b] = await Promise.all([shapesFor(A, m, bands, iso), B && shapesFor(B, m, bands, iso)]);
+    return {m, a, b, both: b && overlap(a.get(max), b.get(max))};
+  }));
+  if (me !== run) return;
+  document.body.classList.remove('busy');
+  shapes.clearLayers();
+  const ok = done.filter(d => d.status === 'fulfilled').map(d => d.value), seen = [], text = [];
+  // Largest first, so smaller areas stay visible on top.
+  for (const r of ok) r.size = km2(r.both || r.a.get(max));
+  for (const {m, a, b, both} of [...ok].sort((x, y) => y.size - x.size)) {
+    const color = MODES[m].color;
+    if (b) {
+      for (const [g, dash] of [[a, null], [b, '6 6']])
+        draw(g.get(max), {color, weight: 1.5, opacity: .75, fill: false, dashArray: dash});
+      draw(both, {color, weight: 2.5, fillOpacity: .35});
+      seen.push(...a.get(max), ...b.get(max));
+    } else {
+      bands.forEach((t, i) => draw(a.get(t), {color, weight: i ? 1 : 2, opacity: i ? .6 : 1,
+        fillOpacity: banded ? .2 : .22}));
+      seen.push(...a.get(max));
+    }
+  }
+  for (const {m, size, both} of ok) text.push(`<span><i style="background:${MODES[m].color}"></i>${MODES[m].name} <b>${
+    both && !both.length ? 'no overlap' : area(size) + ' km²'}</b></span>`);
+  const bad = done.filter(d => d.status === 'rejected').map(d => d.reason.message);
+  if (bad.length) say([...new Set(bad)].join(' '), true);
+  else say((B ? 'Filled: within reach of both. ' : banded ? `Shades: ${bands.slice().reverse().join(', ')} min. ` : '') + text.join(''));
+  if (fitNext && seen.length) {
+    fitNext = false;
+    const b = bounds(seen), wide = innerWidth >= 800;
+    map.fitBounds([[b.s, b.w], [b.n, b.e]], {
+      paddingTopLeft: [wide ? 390 : 12, wide ? 12 : 76],
+      paddingBottomRight: [12, wide ? 12 : $('sheet').offsetHeight + 8]});
+  }
+}
+let wait;
+const soon = (ms = 350) => { clearTimeout(wait); wait = setTimeout(refresh, ms); };
+
+function paint() {
+  for (const b of $('modes').children) b.setAttribute('aria-pressed', S.modes.includes(b.dataset.m));
+  $('max').value = S.max; $('mins').textContent = S.max + ' min';
+  $('day').value = S.day; $('clock').value = S.clock; $('day').min = munichToday();
+  $('when').hidden = !S.modes.includes('transit');
+  $('nameA').textContent = S.A.name;
+  $('rowB').hidden = !S.B; $('nameB').textContent = S.B?.name || '';
+  $('addB').hidden = !!S.B; $('addB').textContent = arming ? 'Tap the map or search (cancel)' : 'Add a second place';
+  $('q').placeholder = arming ? 'Search the second place' : 'Search an address or place';
+}
+
+const label = f => {
+  const p = f.properties, road = [p.street || (p.type === 'street' && p.name), p.housenumber].filter(Boolean).join(' ');
+  return {main: p.name || road || p.city || 'Selected point',
+    sub: [p.name && road !== p.name ? road : '', p.postcode, p.city || p.county].filter(Boolean).join(' ')};
+};
+async function place(k, ll, name) {
+  const p = S[k] = {lat: ll.lat, lng: ll.lng, name: name || 'Selected point'};
+  arming = false; fitNext = true;
+  pin(k); paint(); soon(50);
+  if (name) return;
+  try {
+    const j = await getJSON(`https://photon.komoot.io/reverse?lat=${p.lat}&lon=${p.lng}&lang=de`, 'Search');
+    if (j.features?.[0] && S[k] === p) { p.name = label(j.features[0]).main; paint(); save(); }
+  } catch {}
+}
+
+/* ---------- controls ---------- */
+map.on('click', e => { if (!$('hits').hidden) return hide(); place(arming ? 'B' : 'A', e.latlng); });
+$('modes').onclick = e => {
+  const m = e.target.dataset.m; if (!m) return;
+  const on = S.modes.includes(m);
+  if (on && S.modes.length === 1) return;   // keep at least one
+  S.modes = on ? S.modes.filter(x => x !== m) : [...S.modes, m];
+  fitNext = true; paint(); soon();
+};
+$('max').oninput = e => { S.max = +e.target.value; $('mins').textContent = S.max + ' min'; };
+$('max').onchange = () => { fitNext = true; soon(); };
+$('day').onchange = e => { if (e.target.value) { S.day = e.target.value; soon(); } };
+$('clock').onchange = e => { if (e.target.value) { S.clock = e.target.value; soon(); } };
+$('addB').onclick = () => { arming = !arming; paint(); };
+$('dropB').onclick = () => { S.B = null; pin('B'); fitNext = true; paint(); soon(50); };
+$('fold').onclick = () => {
+  const small = $('sheet').classList.toggle('small');
+  $('fold').setAttribute('aria-expanded', !small);
+  $('fold').setAttribute('aria-label', small ? 'Show all settings' : 'Show fewer settings');
+};
+$('here').onclick = () => {
+  if (!navigator.geolocation) return say('This browser cannot share your location.', true);
+  say('Finding you…');
+  navigator.geolocation.getCurrentPosition(
+    g => place(arming ? 'B' : 'A', {lat: g.coords.latitude, lng: g.coords.longitude}),
+    () => say('Your location is not available. Allow it for this site in your browser settings.', true),
+    {enableHighAccuracy: true, timeout: 12000});
+};
+
+/* ---------- search ---------- */
+let typing, asked = 0;
+const hide = () => { $('hits').hidden = true; };
+function show(nodes) { $('hits').replaceChildren(...nodes); $('hits').hidden = false; }
+const note = t => { const p = document.createElement('p'); p.textContent = t; return p; };
+async function find(q) {
+  const me = ++asked;
+  try {
+    const j = await getJSON(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=48.137&lon=11.575&limit=6&lang=de`, 'Search');
+    if (me !== asked) return;
+    if (!j.features.length) return show([note('Nothing found. Try adding the town.')]);
+    show(j.features.map(f => {
+      const {main, sub} = label(f), li = document.createElement('li'), b = document.createElement('button'), s = document.createElement('small');
+      b.textContent = main; s.textContent = sub; b.append(s); li.append(b);
+      b.onclick = () => {
+        const [lng, lat] = f.geometry.coordinates;
+        hide(); $('q').value = ''; $('q').blur(); place(arming ? 'B' : 'A', {lat, lng}, main);
+      };
+      return li;
+    }));
+  } catch (e) { if (me === asked) show([note(e.message)]); }
+}
+$('q').oninput = e => {
+  clearTimeout(typing); const q = e.target.value.trim();
+  if (q.length < 3) { asked++; return hide(); }
+  typing = setTimeout(find, 350, q);
+};
+$('q').onkeydown = e => {
+  if (e.key === 'Escape') hide();
+  if (e.key === 'Enter') $('hits').querySelector('button')?.click();
+};
+
+pin('A'); pin('B'); refresh();
+</script>
+</body>
+</html>
